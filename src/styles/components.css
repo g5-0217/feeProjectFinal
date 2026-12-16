@@ -5,7 +5,7 @@
   position: sticky;
   top: 0;
   z-index: 100;
-  background: rgba(10, 9, 8, 0.88);
+  background: rgba(8, 9, 13, 0.88);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border);
@@ -177,7 +177,7 @@
   inset: 0;
   background:
     radial-gradient(circle at 78% 20%, rgba(232, 90, 44, 0.16), transparent 55%),
-    linear-gradient(180deg, rgba(10, 9, 8, 0.55) 0%, rgba(10, 9, 8, 0.35) 40%, rgba(10, 9, 8, 0.98) 100%);
+    linear-gradient(180deg, rgba(8, 9, 13, 0.55) 0%, rgba(8, 9, 13, 0.35) 40%, rgba(8, 9, 13, 0.98) 100%);
 }
 
 .hero-content {
@@ -533,7 +533,7 @@
   position: absolute;
   top: 14px;
   left: 14px;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -569,7 +569,7 @@
   font-family: var(--font-mono);
   font-size: 10px;
   letter-spacing: 0.8px;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -740,7 +740,7 @@
   font-family: var(--font-mono);
   font-size: 9px;
   letter-spacing: 0.8px;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -909,7 +909,7 @@
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   z-index: 200;
@@ -931,6 +931,11 @@
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
   position: relative;
   scrollbar-width: none;
+  outline: none;
+}
+.modal-dialog:focus,
+.modal-dialog:focus-visible {
+  outline: none;
 }
 .modal-dialog::-webkit-scrollbar {
   display: none;
@@ -1103,7 +1108,7 @@
   position: absolute;
   top: 14px;
   left: 14px;
-  background: rgba(10, 9, 8, 0.82);
+  background: rgba(8, 9, 13, 0.82);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   padding: 4px 10px;
@@ -1120,7 +1125,7 @@
   position: absolute;
   bottom: 14px;
   left: 14px;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 182, 39, 0.3);
   padding: 4px 10px;
@@ -1236,7 +1241,7 @@
   position: absolute;
   top: 12px;
   left: 12px;
-  background: rgba(10, 9, 8, 0.85);
+  background: rgba(8, 9, 13, 0.85);
   backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.15);
   padding: 4px 10px;

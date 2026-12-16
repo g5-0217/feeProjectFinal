@@ -1,7 +1,9 @@
 // =========================================================
 // UTILITY: eventDateUtils
-// Dynamically evaluates event date and time windows
-// Determines whether an event is Live Now, Passed, or Upcoming
+// Dynamically classifies events in Asia/Kolkata timezone:
+//   - ongoing: started and not yet ended
+//   - upcoming: start date is today or later (not started/ended)
+//   - past: already ended / start date earlier than today
 // =========================================================
 
 const MONTH_MAP = {
@@ -9,11 +11,26 @@ const MONTH_MAP = {
   JUL: 6, AUG: 7, SEP: 8, OCT: 9, NOV: 10, DEC: 11
 };
 
-/**
- * Parses a 12-hour or 24-hour time string into hours and minutes
- * @param {string} timeStr - e.g. "07:00 PM", "11 PM", "9 AM", "11:30 AM"
- * @returns {{ hours: number, minutes: number, hasMeridiem: boolean } | null}
- */
+export function getAsiaKolkataTodayParts(now = new Date()) {
+  const fmt = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+  const parts = {};
+  for (const p of fmt.formatToParts(now)) {
+    if (p.type !== 'literal') parts[p.type] = p.value;
+  }
+  const dateStr = `${parts.year}-${parts.month}-${parts.day}`;
+  const dtStr = `${dateStr} ${parts.hour === '24' ? '00' : parts.hour}:${parts.minute}:${parts.second}`;
+  return { dateStr, dtStr };
+}
+
 export function parseTimeString(timeStr) {
   if (!timeStr) return null;
   const cleaned = timeStr.trim().replace(/onwards?/i, '').trim();
@@ -30,145 +47,94 @@ export function parseTimeString(timeStr) {
   return { hours, minutes, hasMeridiem: Boolean(meridiem) };
 }
 
-/**
- * Calculates start and end Date objects for an event
- * @param {Object} event - Event object containing date, time, day, month
- * @returns {{ start: Date, end: Date } | null}
- */
+function toIsoDateTimeParts(dateStr, timeStr, defaultHour = 0, defaultMin = 0) {
+  if (!dateStr) return null;
+  const t = parseTimeString(timeStr);
+  const h = String(t ? t.hours : defaultHour).padStart(2, '0');
+  const m = String(t ? t.minutes : defaultMin).padStart(2, '0');
+  return `${dateStr} ${h}:${m}:00`;
+}
+
 export function getEventTimeWindow(event) {
-  if (!event || !event.date) return null;
+  if (!event) return null;
 
-  // Normalize en-dash (\u2013) and em-dash (\u2014) to standard hyphen
+  if (event.startAt || event.startDate) {
+    const startDate = event.startDate || event.startAt.slice(0, 10);
+    const endDate = event.endDate || null;
+    const startAt = event.startAt || toIsoDateTimeParts(startDate, event.startTime, 0, 0);
+    const endAt =
+      event.endAt ||
+      (endDate ? toIsoDateTimeParts(endDate, event.endTime, 23, 59) : null) ||
+      (event.endTime ? toIsoDateTimeParts(startDate, event.endTime, 23, 59) : null);
+    return {
+      startDate,
+      endDate,
+      startAt,
+      endAt,
+      start: new Date(startAt.replace(' ', 'T') + '+05:30'),
+      end: endAt ? new Date(endAt.replace(' ', 'T') + '+05:30') : null,
+    };
+  }
+
+  if (!event.date) return null;
   const dateStr = event.date.replace(/[\u2013\u2014]/g, '-').trim();
-  const timeStr = (event.time || '').replace(/[\u2013\u2014]/g, '-').trim();
-
-  let startYear = new Date().getFullYear();
-  let startMonth = 8; // Default Sep
-  let startDay = 1;
-  let endYear = startYear;
-  let endMonth = startMonth;
-  let endDay = startDay;
-
-  // Format 1: Multi-day range (e.g. "Thu-Sat, Sep 17-19, 2026")
-  const multiDayMatch = dateStr.match(/[A-Za-z\-]+,\s*([A-Za-z]{3})\s*(\d{1,2})\s*-\s*(\d{1,2}),\s*(\d{4})/);
-  // Format 2: Single date (e.g. "Sat, Sep 12, 2026")
   const singleDayMatch = dateStr.match(/[A-Za-z]+,\s*([A-Za-z]{3})\s*(\d{1,2}),\s*(\d{4})/);
-
-  if (multiDayMatch) {
-    const m = MONTH_MAP[multiDayMatch[1].toUpperCase()] ?? 8;
-    startMonth = endMonth = m;
-    startDay = parseInt(multiDayMatch[2], 10);
-    endDay = parseInt(multiDayMatch[3], 10);
-    startYear = endYear = parseInt(multiDayMatch[4], 10);
-  } else if (singleDayMatch) {
-    const m = MONTH_MAP[singleDayMatch[1].toUpperCase()] ?? 8;
-    startMonth = endMonth = m;
-    startDay = endDay = parseInt(singleDayMatch[2], 10);
-    startYear = endYear = parseInt(singleDayMatch[3], 10);
-  } else if (event.day && event.month) {
-    const m = MONTH_MAP[event.month.toUpperCase()] ?? 8;
-    startMonth = endMonth = m;
-    startDay = endDay = parseInt(event.day, 10);
+  if (singleDayMatch) {
+    const m = String((MONTH_MAP[singleDayMatch[1].toUpperCase()] ?? 0) + 1).padStart(2, '0');
+    const d = String(parseInt(singleDayMatch[2], 10)).padStart(2, '0');
+    const y = singleDayMatch[3];
+    const isoDate = `${y}-${m}-${d}`;
+    const startAt = toIsoDateTimeParts(isoDate, event.startTime || event.time, 0, 0);
+    return {
+      startDate: isoDate,
+      endDate: null,
+      startAt,
+      endAt: null,
+      start: new Date(startAt.replace(' ', 'T') + '+05:30'),
+      end: null,
+    };
   }
-
-  let startHours = 9;
-  let startMinutes = 0;
-  let endHours = 22;
-  let endMinutes = 0;
-  let crossesMidnight = false;
-
-  if (/all day/i.test(timeStr)) {
-    startHours = 0;
-    startMinutes = 0;
-    endHours = 23;
-    endMinutes = 59;
-  } else if (/multiple shows daily/i.test(timeStr)) {
-    startHours = 9;
-    startMinutes = 0;
-    endHours = 22;
-    endMinutes = 0;
-  } else if (/tba/i.test(timeStr)) {
-    startHours = 10;
-    startMinutes = 0;
-    endHours = 22;
-    endMinutes = 0;
-  } else if (timeStr.includes('-')) {
-    const parts = timeStr.split('-');
-    const tStart = parseTimeString(parts[0]);
-    const tEnd = parseTimeString(parts[1]);
-
-    if (tStart && tEnd) {
-      let sHours = tStart.hours;
-      // Handle cases like "9 - 6 PM" where start inherits PM context
-      if (!tStart.hasMeridiem && tEnd.hasMeridiem) {
-        if (sHours < 12 && tEnd.hours >= 12 && sHours < 7) {
-          sHours += 12;
-        }
-      }
-      startHours = sHours;
-      startMinutes = tStart.minutes;
-      endHours = tEnd.hours;
-      endMinutes = tEnd.minutes;
-
-      // When an event spans across midnight (e.g. 11:00 PM to 02:00 AM)
-      if (endHours < startHours || (endHours === startHours && endMinutes < startMinutes)) {
-        crossesMidnight = true;
-      }
-    } else if (tStart) {
-      startHours = tStart.hours;
-      startMinutes = tStart.minutes;
-      endHours = Math.min(23, startHours + 3);
-      endMinutes = startMinutes;
-    }
-  } else {
-    const t = parseTimeString(timeStr);
-    if (t) {
-      startHours = t.hours;
-      startMinutes = t.minutes;
-      // Default duration for single start times (e.g. concert 3-4 hours)
-      endHours = Math.min(23, startHours + 4);
-      endMinutes = startMinutes;
-    }
-  }
-
-  const start = new Date(startYear, startMonth, startDay, startHours, startMinutes, 0);
-  const end = new Date(endYear, endMonth, crossesMidnight ? endDay + 1 : endDay, endHours, endMinutes, 0);
-
-  return { start, end };
+  return null;
 }
 
 /**
- * Returns true if the event is happening at the current moment
- * @param {Object} event - Event object
- * @param {Date} [now] - Reference date (defaults to new Date())
- * @returns {boolean}
+ * Classifies an event as 'ongoing', 'upcoming', or 'past' in Asia/Kolkata timezone.
  */
+export function classifyEventStatus(event, now = new Date()) {
+  if (!event) return 'past';
+  const win = getEventTimeWindow(event);
+  if (!win || !win.startDate) {
+    if (event.timeStatus) return event.timeStatus;
+    return event.status === 'done' ? 'past' : 'upcoming';
+  }
+
+  const { dateStr: todayIst, dtStr: nowIst } = getAsiaKolkataTodayParts(now);
+
+  // Ongoing: started and not yet ended
+  if (win.startAt && nowIst >= win.startAt) {
+    if (win.endAt && nowIst <= win.endAt) return 'ongoing';
+    if (!win.endAt && win.endDate && todayIst <= win.endDate) return 'ongoing';
+    if (!win.endAt && !win.endDate && win.startDate === todayIst) return 'ongoing';
+  }
+
+  // Past: ended or start/end date earlier than today
+  const effectiveEnd = win.endDate || win.startDate;
+  if (effectiveEnd < todayIst || (win.endAt && nowIst > win.endAt)) {
+    return 'past';
+  }
+
+  return 'upcoming';
+}
+
 export function isEventLive(event, now = new Date()) {
-  const window = getEventTimeWindow(event);
-  if (!window) return false;
-  return now >= window.start && now <= window.end;
+  return classifyEventStatus(event, now) === 'ongoing';
 }
 
-/**
- * Returns true if the event has already finished
- * @param {Object} event - Event object
- * @param {Date} [now] - Reference date (defaults to new Date())
- * @returns {boolean}
- */
 export function isEventPassed(event, now = new Date()) {
-  const window = getEventTimeWindow(event);
-  if (!window) return false;
-  return now > window.end;
+  return classifyEventStatus(event, now) === 'past';
 }
 
-/**
- * Returns true if the event is in the future
- * @param {Object} event - Event object
- * @param {Date} [now] - Reference date (defaults to new Date())
- * @returns {boolean}
- */
 export function isEventUpcoming(event, now = new Date()) {
-  const window = getEventTimeWindow(event);
-  if (!window) return false;
-  return now < window.start;
+  const status = classifyEventStatus(event, now);
+  return status === 'upcoming' || status === 'ongoing';
 }

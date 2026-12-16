@@ -11,22 +11,24 @@
 }
 
 :root {
-  /* Color Palette */
-  --bg: #0a0908;
-  --bg-2: #141210;
-  --bg-elevated: #1a1714;
-  --card: #16140f;
-  --card-2: #1c1914;
-  --card-hover: #221f1a;
-  --border: #26221c;
-  --border-2: #322d25;
-  --border-accent: rgba(232, 90, 44, 0.4);
+  /* Black Gradient System & Dark Palette */
+  --bg-gradient: radial-gradient(circle at 50% -10%, #171822 0%, #0c0d12 45%, #050508 100%);
+  --bg-gradient-linear: linear-gradient(180deg, #121319 0%, #090a0e 45%, #040406 100%);
+  --bg: #07070a;
+  --bg-2: #111218;
+  --bg-elevated: #171822;
+  --card: #12131a;
+  --card-2: #181922;
+  --card-hover: #1e202c;
+  --border: #232533;
+  --border-2: #2f3244;
+  --border-accent: rgba(232, 90, 44, 0.45);
   
   /* Text hierarchy */
-  --text: #f2ede4;
+  --text: #f3effa;
   --text-bright: #ffffff;
-  --muted: #8a8479;
-  --muted-2: #5f5a51;
+  --muted: #9591a3;
+  --muted-2: #656175;
   
   /* Brand Accents */
   --accent: #e85a2c;
@@ -55,6 +57,7 @@ html {
   scrollbar-width: none;
   -ms-overflow-style: none;
   scroll-behavior: smooth;
+  background-color: #050508;
 }
 html::-webkit-scrollbar {
   display: none;
@@ -64,7 +67,8 @@ html::-webkit-scrollbar {
 
 body {
   font-family: var(--font-sans);
-  background-color: var(--bg);
+  background: radial-gradient(circle at 50% 0%, #161722 0%, #0b0c11 40%, #040406 100%) fixed;
+  background-color: #050508;
   color: var(--text);
   line-height: 1.5;
   overflow-x: hidden;

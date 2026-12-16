@@ -11,7 +11,7 @@ export default function HotelsPage() {
   const [searchParams] = useSearchParams();
   const initialSearch = searchParams.get('search') || searchParams.get('city') || '';
 
-  const { data: hotels, loading, error } = useData('/data/hotels.json');
+  const { data: hotels, loading, error } = useData('/api/hotels');
   const { hotelFavorites } = useSavedEvents();
 
   const [search, setSearch] = useState(initialSearch);

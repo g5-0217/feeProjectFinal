@@ -1,5 +1,3 @@
-
-
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 
@@ -17,6 +15,13 @@ import MySchedulePage from '../pages/MySchedulePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ProtectedRoute from './ProtectedRoute';
 
+/**
+ * AppRoutes Component
+ * Demonstrates:
+ * 1. Multi-page SPA route configuration
+ * 2. Protected routes with redirect guards
+ * 3. Catch-all 404 routing
+ */
 export default function AppRoutes() {
   return (
     <BrowserRouter>
@@ -43,21 +48,21 @@ export default function AppRoutes() {
           <Route path="register" element={<RegisterPage />} />
 
           {/* Protected Member Routes */}
-          <Route 
-            path="dashboard" 
+          <Route
+            path="dashboard"
             element={
               <ProtectedRoute>
                 <DashboardPage />
               </ProtectedRoute>
-            } 
+            }
           />
-          <Route 
-            path="my-schedule" 
+          <Route
+            path="my-schedule"
             element={
               <ProtectedRoute>
                 <MySchedulePage />
               </ProtectedRoute>
-            } 
+            }
           />
 
           {/* 404 Catch-All Route */}

@@ -1,31 +1,54 @@
-
-
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useSavedEvents } from '../../context/SavedEventsContext';
-import { useIsEventLive } from '../../hooks/useLiveEvents';
+import { classifyEventStatus } from '../../utils/eventDateUtils';
 
+/**
+ * EventCard Component
+ * Displays verified event image (or clean placeholder), Asia/Kolkata date/time,
+ * registration status, and quick reservation action.
+ */
 export default function EventCard({ event, onQuickBook }) {
   const { isBookmarked, toggleBookmark } = useSavedEvents();
   const bookmarked = isBookmarked(event.id);
-  const isLive = useIsEventLive(event);
 
-  // Helper calculation for capacity percentage
-  const pct = event.total ? Math.min((event.registered / event.total) * 100, 100) : 0;
-  
-  // Status color calculation
-  const statusColor = event.status === 'full' 
-    ? 'red' 
-    : event.status === 'almost-full' 
-      ? 'yellow' 
-      : 'green';
+  const timeStatus = classifyEventStatus(event);
+  const isDone = timeStatus === 'past' || event.status === 'done';
+  const isLive = timeStatus === 'ongoing';
 
-  const leftText = event.status === 'full' 
-    ? 'Fully booked' 
-    : `${event.left} left`;
+  const hasCapacity = event.total !== null && event.total !== undefined && event.total > 0;
+  const pct = hasCapacity && event.registered !== null && event.registered !== undefined
+    ? Math.min((event.registered / event.total) * 100, 100)
+    : 0;
+
+  const statusColor = isDone
+    ? 'green'
+    : event.status === 'full'
+    ? 'red'
+    : event.status === 'almost-full'
+    ? 'yellow'
+    : 'green';
+
+  const leftText = isDone
+    ? 'Ended'
+    : event.status === 'full'
+    ? 'Fully booked'
+    : event.left !== null && event.left !== undefined
+    ? `${event.left} left`
+    : (isLive ? 'Ongoing' : 'Upcoming');
+
+  const timeDisplay =
+    event.startTime && event.endTime
+      ? `${event.startTime} – ${event.endTime}`
+      : (event.startTime || event.time || 'Time TBA');
+
+  const dateDisplay =
+    event.endDate && event.endDate !== event.startDate
+      ? `${event.date} (Ends ${event.endDate})`
+      : event.date;
 
   const handleBookmarkClick = (e) => {
-    e.preventDefault(); // Prevent navigating to event detail
+    e.preventDefault();
     e.stopPropagation();
     toggleBookmark(event.id);
   };
@@ -37,11 +60,43 @@ export default function EventCard({ event, onQuickBook }) {
   };
 
   return (
-    <article className="event-card" aria-labelledby={`event-title-${event.id}`}>
-      <Link to={`/events/${event.id}`} style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', height: '100%' }}>
+    <article
+      className="event-card"
+      aria-labelledby={`event-title-${event.id}`}
+      style={{ opacity: isDone ? 0.82 : 1 }}
+    >
+      <Link
+        to={`/events/${event.slug || event.id}`}
+        style={{
+          textDecoration: 'none',
+          color: 'inherit',
+          display: 'flex',
+          flexDirection: 'column',
+          height: '100%'
+        }}
+      >
         <div className="card-image">
-          <img src={event.image} alt={event.title} loading="lazy" />
-          
+          {event.image ? (
+            <img src={event.image} alt={event.title} loading="lazy" />
+          ) : (
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                background: 'linear-gradient(135deg, #1b1726 0%, #2b1d2e 50%, #16141c 100%)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: 20,
+                textAlign: 'center'
+              }}
+            >
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, color: 'var(--muted)', letterSpacing: 1 }}>
+                {event.club}
+              </span>
+            </div>
+          )}
+
           <div className="date-badge">
             <div className="day">{event.day}</div>
             <span className="month">{event.month}</span>
@@ -49,19 +104,40 @@ export default function EventCard({ event, onQuickBook }) {
 
           <span className="cat-tag">{event.category}</span>
 
-          {isLive && (
-            <span className="live-tag" role="status">Live Now</span>
+          {isLive && !isDone && (
+            <span className="live-tag" role="status">
+              Ongoing
+            </span>
           )}
 
-          {/* Bookmark Button */}
-          <button 
+          {isDone && (
+            <span
+              style={{
+                position: 'absolute',
+                top: 14,
+                right: 14,
+                background: 'rgba(0, 0, 0, 0.85)',
+                color: 'var(--green)',
+                fontSize: 10,
+                fontFamily: 'var(--font-mono)',
+                fontWeight: 700,
+                padding: '4px 8px',
+                borderRadius: 4,
+                border: '1px solid rgba(74, 222, 128, 0.4)'
+              }}
+            >
+              ✓ PAST
+            </span>
+          )}
+
+          <button
             onClick={handleBookmarkClick}
-            aria-label={bookmarked ? "Remove from bookmarks" : "Save to bookmarks"}
+            aria-label={bookmarked ? 'Remove bookmark' : 'Save bookmark'}
             style={{
               position: 'absolute',
               bottom: 14,
               right: 14,
-              background: 'rgba(10, 9, 8, 0.85)',
+              background: 'rgba(8, 9, 13, 0.85)',
               backdropFilter: 'blur(10px)',
               border: '1px solid rgba(255, 255, 255, 0.15)',
               borderRadius: '50%',
@@ -81,54 +157,92 @@ export default function EventCard({ event, onQuickBook }) {
 
         <div className="card-body">
           <div className="host-row">
-            <span className="host-logo">{event.club.charAt(0)}</span>
-            <span>{event.club}</span>
-            <span className="src-tag">{event.src || (event.locationType === 'on-campus' ? 'CAMPUS' : 'EXT')}</span>
+            <span className="host-logo">{(event.club || 'C').charAt(0)}</span>
+            <span
+              style={{
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis'
+              }}
+            >
+              {event.club}
+            </span>
+            <span className="src-tag">
+              {event.src || (event.locationType === 'on-campus' ? 'OSL' : 'EXT')}
+            </span>
           </div>
 
           <h3 id={`event-title-${event.id}`}>{event.title}</h3>
 
-          <div className="meta">📅 {event.date} · {event.time}</div>
+          <div className="meta">
+            📅 {dateDisplay} · ⏰ {timeDisplay}
+          </div>
           <div className="meta">📍 {event.venue}</div>
-          {event.price && <div className="meta">💰 {event.price}</div>}
+          {(event.registrationStatus || event.price) && (
+            <div className="meta">🎟️ {event.registrationStatus || event.price}</div>
+          )}
 
           <div className="card-foot">
-            {event.registered !== undefined ? (
-              <span>👥 {event.registered} registered</span>
+            {event.registered !== null && event.registered !== undefined ? (
+              <span>👥 {event.registered} {isDone ? 'went' : 'going'}</span>
             ) : (
-              <span>🌐 External event</span>
+              <span>🌐 {event.city || 'Official Listing'}</span>
             )}
-            
-            {event.status ? (
-              <span style={{ color: `var(--${statusColor})`, fontWeight: 600 }}>{leftText}</span>
-            ) : (
-              <span style={{ color: 'var(--accent)', fontWeight: 600 }}>Open</span>
-            )}
+
+            <span
+              style={{
+                color: isDone ? 'var(--green)' : `var(--${statusColor})`,
+                fontWeight: 600
+              }}
+            >
+              {leftText}
+            </span>
           </div>
 
-          {event.total && (
+          {hasCapacity && !isDone && (
             <div className="progress" aria-hidden="true">
-              <div 
-                className={`fill ${statusColor}`} 
-                style={{ width: `${pct}%` }} 
+              <div
+                className={`fill ${statusColor}`}
+                style={{ width: `${pct}%` }}
               />
             </div>
           )}
 
-          {/* Quick Register Action Button */}
-          <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button 
-              className="btn btn-sm btn-accent-subtle"
-              onClick={handleBookClick}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              {event.priceAmount === 0 ? 'Free RSVP →' : 'Book Tickets →'}
-            </button>
+          <div
+            style={{
+              marginTop: 14,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8
+            }}
+          >
+            {!isDone ? (
+              <button
+                className="btn btn-sm btn-accent-subtle"
+                onClick={handleBookClick}
+                style={{ width: '100%', justifyContent: 'center' }}
+              >
+                {event.priceAmount === 0 ? 'Reserve / Register →' : 'Book Tickets →'}
+              </button>
+            ) : (
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: 12,
+                  fontFamily: 'var(--font-mono)',
+                  color: 'var(--muted)',
+                  padding: '6px'
+                }}
+              >
+                Completed Event
+              </div>
+            )}
 
-            {/* Internal Hotel Stay button — links directly to internal Hotels page */}
             {event.locationType === 'off-campus' && event.city && (
               <Link
-                to={`/hotels?search=${encodeURIComponent(event.city.split(',')[0].trim())}`}
+                to={`/hotels?search=${encodeURIComponent(
+                  event.city.split(',')[0].trim()
+                )}`}
                 onClick={(e) => e.stopPropagation()}
                 className="hotel-card-cta"
                 style={{
@@ -137,21 +251,17 @@ export default function EventCard({ event, onQuickBook }) {
                   justifyContent: 'center',
                   gap: 6,
                   width: '100%',
-                  padding: '8px 12px',
+                  padding: '7px 12px',
                   borderRadius: 8,
                   border: '1px solid var(--border-accent)',
                   background: 'var(--accent-subtle)',
                   color: 'var(--accent)',
                   fontSize: '0.8rem',
                   fontWeight: 600,
-                  letterSpacing: '0.02em',
-                  textDecoration: 'none',
-                  transition: 'all 0.2s ease',
-                  cursor: 'pointer',
-                  boxSizing: 'border-box'
+                  textDecoration: 'none'
                 }}
               >
-                🏨 Stays in {event.city.split(',')[0]} →
+                🏨 Partner Stays in {event.city.split(',')[0]} →
               </Link>
             )}
           </div>

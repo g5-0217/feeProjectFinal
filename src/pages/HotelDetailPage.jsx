@@ -5,13 +5,13 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { useSavedEvents } from '../context/SavedEventsContext';
 import { useAuth } from '../context/AuthContext';
-import { allEvents } from '../data/eventsData';
+import { api } from '../services/api';
 
 export default function HotelDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { bookHotel, isHotelFavorite, toggleHotelFavorite } = useSavedEvents();
+  const { bookHotel, isHotelFavorite, toggleHotelFavorite, allEvents } = useSavedEvents();
 
   const [hotel, setHotel] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -36,10 +36,15 @@ export default function HotelDetailPage() {
       try {
         setLoading(true);
         setError(null);
-        const res = await fetch('/data/hotels.json');
-        if (!res.ok) throw new Error('Failed to load hotel catalog');
-        const list = await res.json();
-        const found = list.find(item => String(item.id) === String(id));
+        let found = null;
+        try {
+          found = await api.getHotelById(id);
+        } catch {
+          const res = await fetch('/data/hotels.json');
+          if (!res.ok) throw new Error('Failed to load hotel catalog');
+          const list = await res.json();
+          found = list.find(item => String(item.id) === String(id));
+        }
         if (!found) throw new Error(`Hotel with ID "${id}" was not found in our directory.`);
         setHotel(found);
       } catch (err) {
@@ -97,7 +102,7 @@ export default function HotelDetailPage() {
   const roomMultiplier = roomType === 'Executive Suite' ? 1.4 : roomType === 'Presidential Suite' ? 2.0 : 1.0;
   const totalPrice = Math.round(baseRate * nights * roomMultiplier);
 
-  const handleBooking = (e) => {
+  const handleBooking = async (e) => {
     e.preventDefault();
     setValidationError('');
 
@@ -118,31 +123,35 @@ export default function HotelDetailPage() {
       return;
     }
 
-    bookHotel({
-      hotelId: hotel.id,
-      hotelName: hotel.name,
-      location: hotel.location,
-      guestName,
-      email,
-      phone,
-      guests,
-      roomType,
-      checkIn,
-      checkOut,
-      nights,
-      totalPrice
-    });
-
-    setBookingSuccess(true);
-
     try {
-      confetti({
-        particleCount: 90,
-        spread: 80,
-        origin: { y: 0.6 }
+      await bookHotel({
+        hotelId: hotel.id,
+        hotelName: hotel.name,
+        location: hotel.location,
+        guestName,
+        email,
+        phone,
+        guests,
+        roomType,
+        checkIn,
+        checkOut,
+        nights,
+        totalPrice
       });
-    } catch {
-      // safe fallback
+
+      setBookingSuccess(true);
+
+      try {
+        confetti({
+          particleCount: 90,
+          spread: 80,
+          origin: { y: 0.6 }
+        });
+      } catch {
+        // safe fallback
+      }
+    } catch (err) {
+      setValidationError(err.message || 'Booking failed.');
     }
   };
 

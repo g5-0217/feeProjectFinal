@@ -1,11 +1,13 @@
 
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import Modal from '../common/Modal';
 import { useSavedEvents } from '../../context/SavedEventsContext';
+import { useAuth } from '../../context/AuthContext';
 import confetti from 'canvas-confetti';
 
 export default function TicketBookingModal({ event, isOpen, onClose }) {
+  const { user } = useAuth();
   const { bookTickets } = useSavedEvents();
 
   // Controlled Form State
@@ -16,6 +18,25 @@ export default function TicketBookingModal({ event, isOpen, onClose }) {
     tier: 'standard', // standard or vip
     specialRequests: ''
   });
+
+  // Pre-fill user data when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setFormData(prev => ({
+        ...prev,
+        name: prev.name || user?.name || '',
+        rollNo: prev.rollNo || user?.rollNo || '',
+        email: prev.email || user?.email || '',
+        tier: 'standard',
+        specialRequests: ''
+      }));
+      setQuantity(1);
+      setDiscountApplied(false);
+      setDiscountCode('');
+      setErrors({});
+      setBookingSuccess(null);
+    }
+  }, [isOpen, user]);
 
   // Counter App State: Ticket Quantity
   const [quantity, setQuantity] = useState(1);
@@ -69,7 +90,7 @@ export default function TicketBookingModal({ event, isOpen, onClose }) {
   };
 
   // Form submission & validation
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = {};
 
@@ -85,36 +106,39 @@ export default function TicketBookingModal({ event, isOpen, onClose }) {
       return;
     }
 
-    // Save ticket booking into browser storage via context
-    const ticket = bookTickets({
-      eventId: event.id,
-      eventTitle: event.title,
-      eventDate: event.date,
-      eventVenue: event.venue,
-      quantity,
-      tier: formData.tier === 'vip' ? 'VIP Access' : 'Standard Delegate',
-      totalCost: pricing.total,
-      attendeeName: formData.name,
-      attendeeRoll: formData.rollNo,
-      attendeeEmail: formData.email,
-      specialRequests: formData.specialRequests
-    });
-
-    setBookingSuccess(ticket);
-
-    // Trigger celebratory confetti effect
     try {
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 }
+      const ticket = await bookTickets({
+        eventId: event.id,
+        eventSlug: event.slug,
+        eventTitle: event.title,
+        eventDate: event.date,
+        eventVenue: event.venue,
+        quantity,
+        tier: formData.tier === 'vip' ? 'VIP Access' : 'Standard Delegate',
+        totalCost: pricing.total,
+        attendeeName: formData.name,
+        attendeeRoll: formData.rollNo,
+        attendeeEmail: formData.email,
+        specialRequests: formData.specialRequests
       });
-    } catch {
-      // Confetti fallback
+
+      setBookingSuccess(ticket);
+
+      try {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+      } catch {
+        // Confetti fallback
+      }
+    } catch (err) {
+      setErrors({ submit: err.message || 'Booking failed. Please check backend connection.' });
     }
   };
 
-  const handleResetAndClose = () => {
+  const handleResetAndClose = useCallback(() => {
     setBookingSuccess(null);
     setFormData({ name: '', rollNo: '', email: '', tier: 'standard', specialRequests: '' });
     setQuantity(1);
@@ -122,7 +146,7 @@ export default function TicketBookingModal({ event, isOpen, onClose }) {
     setDiscountCode('');
     setErrors({});
     onClose();
-  };
+  }, [onClose]);
 
   if (!event) return null;
 
@@ -368,6 +392,12 @@ export default function TicketBookingModal({ event, isOpen, onClose }) {
               </span>
             </div>
           </div>
+
+          {errors.submit && (
+            <div className="alert-box error" style={{ marginBottom: 14 }}>
+              ⚠️ {errors.submit}
+            </div>
+          )}
 
           {/* Form Actions */}
           <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end' }}>

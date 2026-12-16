@@ -65,7 +65,7 @@ export default function HotelBookingModal({ hotel, isOpen, onClose }) {
   const roomMultiplier = roomType === 'Executive Suite' ? 1.4 : roomType === 'Presidential Suite' ? 2.0 : 1.0;
   const totalStayPrice = Math.round(baseRate * nights * roomMultiplier);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -86,33 +86,37 @@ export default function HotelBookingModal({ hotel, isOpen, onClose }) {
       return;
     }
 
-    const booking = bookHotel({
-      hotelId: hotel.id,
-      hotelName: hotel.name,
-      location: hotel.location,
-      guestName,
-      email,
-      phone,
-      guests,
-      roomType,
-      checkIn,
-      checkOut,
-      nights,
-      totalPrice: totalStayPrice,
-      specialRequests
-    });
-
-    setConfirmedBooking(booking);
-    setSuccess(true);
-
     try {
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 }
+      const booking = await bookHotel({
+        hotelId: hotel.id,
+        hotelName: hotel.name,
+        location: hotel.location,
+        guestName,
+        email,
+        phone,
+        guests,
+        roomType,
+        checkIn,
+        checkOut,
+        nights,
+        totalPrice: totalStayPrice,
+        specialRequests
       });
-    } catch {
-      // safe fallback
+
+      setConfirmedBooking(booking);
+      setSuccess(true);
+
+      try {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 }
+        });
+      } catch {
+        // safe fallback
+      }
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not confirm hotel reservation.');
     }
   };
 

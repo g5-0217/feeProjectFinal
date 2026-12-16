@@ -18,7 +18,9 @@ export default function MySchedulePage() {
   } = useSavedEvents();
 
   // Find full event objects for bookmarked IDs
-  const bookmarkedEvents = allEvents.filter(e => bookmarks.includes(e.id));
+  const bookmarkedEvents = allEvents.filter(e =>
+    bookmarks.some(bid => String(bid) === String(e.id))
+  );
 
   return (
     <div id="main-content" className="section">
@@ -153,9 +155,9 @@ export default function MySchedulePage() {
                   </Link>
 
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (window.confirm(`Are you sure you want to cancel pass ${tkt.ticketId}?`)) {
-                        cancelTicket(tkt.ticketId);
+                        await cancelTicket(tkt.ticketId);
                       }
                     }}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: 'var(--red)', fontFamily: 'var(--font-mono)' }}
@@ -222,9 +224,9 @@ export default function MySchedulePage() {
                     Hotel Page →
                   </Link>
                   <button
-                    onClick={() => {
+                    onClick={async () => {
                       if (window.confirm(`Cancel reservation ${hb.bookingId} at ${hb.hotelName}?`)) {
-                        cancelHotelBooking(hb.bookingId);
+                        await cancelHotelBooking(hb.bookingId);
                       }
                     }}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: 'var(--red)', fontFamily: 'var(--font-mono)' }}

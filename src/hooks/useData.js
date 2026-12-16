@@ -1,6 +1,7 @@
 
 
 import { useState, useEffect } from 'react';
+import { api } from '../services/api';
 
 export default function useData(url) {
   const [data, setData] = useState([]);
@@ -16,13 +17,27 @@ export default function useData(url) {
         setLoading(true);
         setError(null);
 
-        const response = await fetch(url, { signal: controller.signal });
-        
-        if (!response.ok) {
-          throw new Error(`Failed to load data from ${url} (HTTP ${response.status})`);
+        let result;
+        if (url === '/api/hotels') {
+          // Supabase first, static JSON as a fallback
+          try {
+            result = await api.getHotels();
+          } catch {
+            const response = await fetch('/data/hotels.json', { signal: controller.signal });
+            if (!response.ok) throw new Error(`Failed to load hotels (HTTP ${response.status})`);
+            result = await response.json();
+          }
+        } else if (url === '/api/events') {
+          result = await api.getEvents();
+        } else if (url === '/api/clubs') {
+          result = await api.getClubs();
+        } else {
+          const response = await fetch(url, { signal: controller.signal });
+          if (!response.ok) {
+            throw new Error(`Failed to load data from ${url} (HTTP ${response.status})`);
+          }
+          result = await response.json();
         }
-
-        const result = await response.json();
 
         if (isMounted) {
           setData(result);

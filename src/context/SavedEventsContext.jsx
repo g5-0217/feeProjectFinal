@@ -1,108 +1,187 @@
-
-import React, { createContext, useContext, useCallback } from 'react';
-import { useLocalStorage } from '../hooks/useLocalStorage';
-import { allEvents } from '../data/eventsData';
+import React, { createContext, useContext, useCallback, useEffect, useState } from 'react';
+import {
+  getEvents,
+  getClubs,
+  bookEvent,
+  getTickets,
+  cancelTicket as sbCancelTicket,
+  bookHotel as sbBookHotel,
+  getHotelBookings,
+  cancelHotelBooking as sbCancelHotelBooking,
+  getBookmarks,
+  addBookmark,
+  removeBookmark,
+  getFavorites,
+  addFavorite,
+  removeFavorite,
+} from '../services/supabaseApi';
+import { useAuth } from './AuthContext';
+import {
+  allEvents as fallbackEvents,
+  osaClubs as fallbackOsaClubs,
+  oslClubs as fallbackOslClubs,
+  nssUnits as fallbackNssUnits,
+} from '../data/eventsData';
 
 const SavedEventsContext = createContext(null);
 
 export function SavedEventsProvider({ children }) {
-  // Booked tickets state synced with browser storage
-  const [tickets, setTickets] = useLocalStorage('nexus_tickets', [
-    {
-      ticketId: "TKT-8942",
-      eventId: "on-1",
-      eventTitle: "Mastaane Band by Radius Elevate",
-      quantity: 2,
-      tier: "General Student Pass",
-      totalCost: 0,
-      attendeeName: "Soumya Sharma",
-      attendeeEmail: "soumya@campus.edu",
-      bookedAt: new Date().toISOString()
-    }
-  ]);
+  const { user } = useAuth();
+  const userId = user?.id || null;
 
-  // Bookmarked / favorite event IDs synced with storage
-  const [bookmarks, setBookmarks] = useLocalStorage('nexus_bookmarks', ['on-1', 'off-1', 'on-4']);
+  const [allEvents, setAllEvents] = useState(fallbackEvents);
+  const [clubs, setClubs] = useState([...fallbackOsaClubs, ...fallbackOslClubs, ...fallbackNssUnits]);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [backendConnected, setBackendConnected] = useState(false);
 
-  // Hotel favorites synced with storage (replaces nexusFavorites)
-  const [hotelFavorites, setHotelFavorites] = useLocalStorage('nexus_hotel_favorites', [1, 4, 16]);
+  const [tickets, setTickets] = useState([]);
+  const [bookmarks, setBookmarks] = useState([]);
+  const [hotelFavorites, setHotelFavorites] = useState([]);
+  const [hotelBookings, setHotelBookings] = useState([]);
 
-  // Hotel bookings synced with storage (replaces nexusBooking)
-  const [hotelBookings, setHotelBookings] = useLocalStorage('nexus_hotel_bookings', [
-    {
-      bookingId: "STAY-5021",
-      hotelId: 16,
-      hotelName: "JW Marriott Hotel Chandigarh",
-      location: "Chandigarh",
-      guestName: "Aarav Mehta",
-      email: "aarav.cse@chitkara.edu.in",
-      guests: 2,
-      checkIn: "2026-09-25",
-      checkOut: "2026-09-27",
-      totalPrice: 10000,
-      bookedAt: new Date().toISOString()
-    }
-  ]);
-
-  // Register / Book tickets function
-  const bookTickets = useCallback((bookingData) => {
-    const newTicket = {
-      ticketId: `TKT-${Math.floor(1000 + Math.random() * 9000)}`,
-      bookedAt: new Date().toISOString(),
-      ...bookingData
-    };
-
-    setTickets((prev) => [newTicket, ...prev]);
-    return newTicket;
-  }, [setTickets]);
-
-  // Cancel registration
-  const cancelTicket = useCallback((ticketId) => {
-    setTickets((prev) => prev.filter(t => t.ticketId !== ticketId));
-  }, [setTickets]);
-
-  // Toggle bookmark / favorite for events
-  const toggleBookmark = useCallback((eventId) => {
-    setBookmarks((prev) => {
-      if (prev.includes(eventId)) {
-        return prev.filter(id => id !== eventId);
-      } else {
-        return [...prev, eventId];
+  const refreshEvents = useCallback(async () => {
+    try {
+      setEventsLoading(true);
+      const [evList, clubList] = await Promise.all([
+        getEvents(),
+        getClubs().catch(() => null),
+      ]);
+      if (Array.isArray(evList) && evList.length > 0) {
+        setAllEvents(evList);
+        setBackendConnected(true);
       }
-    });
-  }, [setBookmarks]);
-
-  const isBookmarked = useCallback((eventId) => bookmarks.includes(eventId), [bookmarks]);
-
-  // Hotel favorites
-  const toggleHotelFavorite = useCallback((hotelId) => {
-    const id = Number(hotelId);
-    setHotelFavorites((prev) => {
-      if (prev.includes(id)) {
-        return prev.filter(item => item !== id);
-      } else {
-        return [...prev, id];
+      if (Array.isArray(clubList) && clubList.length > 0) {
+        setClubs(clubList);
       }
-    });
-  }, [setHotelFavorites]);
+    } catch (err) {
+      console.warn('Supabase events unavailable, using verified fallback dataset:', err.message);
+      setBackendConnected(false);
+    } finally {
+      setEventsLoading(false);
+    }
+  }, []);
 
-  const isHotelFavorite = useCallback((hotelId) => hotelFavorites.includes(Number(hotelId)), [hotelFavorites]);
+  const refreshUserState = useCallback(async (uid) => {
+    if (!uid) return;
+    try {
+      const [tktList, bmList, hfList, hbList] = await Promise.all([
+        getTickets(),
+        getBookmarks(),
+        getFavorites(),
+        getHotelBookings(),
+      ]);
+      setTickets(Array.isArray(tktList) ? tktList : []);
+      setBookmarks(
+        Array.isArray(bmList) ? bmList : []
+      );
+      setHotelFavorites(
+        Array.isArray(hfList) ? hfList.map((id) => Number(id)) : []
+      );
+      setHotelBookings(Array.isArray(hbList) ? hbList : []);
+    } catch (err) {
+      console.warn('Could not sync user bookings/bookmarks from Supabase:', err.message);
+    }
+  }, []);
 
-  // Hotel Booking
-  const bookHotel = useCallback((reservationData) => {
-    const newBooking = {
-      bookingId: `STAY-${Math.floor(1000 + Math.random() * 9000)}`,
-      bookedAt: new Date().toISOString(),
-      ...reservationData
-    };
-    setHotelBookings((prev) => [newBooking, ...prev]);
-    return newBooking;
-  }, [setHotelBookings]);
+  useEffect(() => {
+    refreshEvents();
+  }, [refreshEvents]);
 
-  // Cancel Hotel Booking
-  const cancelHotelBooking = useCallback((bookingId) => {
-    setHotelBookings((prev) => prev.filter(b => b.bookingId !== bookingId));
-  }, [setHotelBookings]);
+  useEffect(() => {
+    if (user?.id) {
+      refreshUserState(user.id);
+    } else {
+      setTickets([]);
+      setBookmarks([]);
+      setHotelFavorites([]);
+      setHotelBookings([]);
+    }
+  }, [user?.id, refreshUserState]);
+
+  const bookTickets = useCallback(
+    async (bookingData) => {
+      const created = await bookEvent(
+        bookingData.eventId ?? bookingData.event_id,
+        bookingData.quantity,
+        bookingData.tier ?? 'general',
+        bookingData.attendeeName ?? bookingData.attendee_name ?? bookingData.name,
+        bookingData.attendeeEmail ?? bookingData.attendee_email ?? bookingData.email
+      );
+      setTickets((prev) => [created, ...prev]);
+      await refreshEvents();
+      return created;
+    },
+    [refreshEvents]
+  );
+
+  const cancelTicket = useCallback(
+    async (ticketId) => {
+      await sbCancelTicket(ticketId);
+      setTickets((prev) => prev.filter((t) => String(t.ticketId) !== String(ticketId)));
+      await refreshEvents();
+    },
+    [refreshEvents]
+  );
+
+  const toggleBookmark = useCallback(
+    async (eventId) => {
+      if (!userId) return;
+      const alreadySaved = bookmarks.some((id) => String(id) === String(eventId));
+      if (alreadySaved) {
+        await removeBookmark(eventId);
+        setBookmarks((prev) => prev.filter((id) => String(id) !== String(eventId)));
+      } else {
+        await addBookmark(eventId);
+        setBookmarks((prev) => [...prev, eventId]);
+      }
+    },
+    [userId, bookmarks]
+  );
+
+  const isBookmarked = useCallback(
+    (eventId) => bookmarks.some((id) => String(id) === String(eventId)),
+    [bookmarks]
+  );
+
+  const toggleHotelFavorite = useCallback(
+    async (hotelId) => {
+      if (!userId) return;
+      const numId = Number(hotelId);
+      const alreadySaved = hotelFavorites.includes(numId);
+      if (alreadySaved) {
+        await removeFavorite(numId);
+        setHotelFavorites((prev) => prev.filter((id) => id !== numId));
+      } else {
+        await addFavorite(numId);
+        setHotelFavorites((prev) => [...prev, numId]);
+      }
+    },
+    [userId, hotelFavorites]
+  );
+
+  const isHotelFavorite = useCallback(
+    (hotelId) => hotelFavorites.includes(Number(hotelId)),
+    [hotelFavorites]
+  );
+
+  const bookHotel = useCallback(
+    async (reservationData) => {
+      const created = await sbBookHotel(
+        reservationData.hotelId ?? reservationData.hotel_id,
+        reservationData.checkIn ?? reservationData.check_in,
+        reservationData.checkOut ?? reservationData.check_out,
+        reservationData.totalPrice ?? reservationData.total_price
+      );
+      setHotelBookings((prev) => [created, ...prev]);
+      return created;
+    },
+    []
+  );
+
+  const cancelHotelBooking = useCallback(async (bookingId) => {
+    await sbCancelHotelBooking(bookingId);
+    setHotelBookings((prev) => prev.filter((b) => String(b.bookingId) !== String(bookingId)));
+  }, []);
 
   return (
     <SavedEventsContext.Provider
@@ -119,7 +198,11 @@ export function SavedEventsProvider({ children }) {
         isHotelFavorite,
         bookHotel,
         cancelHotelBooking,
-        allEvents
+        allEvents,
+        clubs,
+        eventsLoading,
+        backendConnected,
+        refreshEvents,
       }}
     >
       {children}
@@ -130,7 +213,7 @@ export function SavedEventsProvider({ children }) {
 export function useSavedEvents() {
   const context = useContext(SavedEventsContext);
   if (!context) {
-    throw new Error("useSavedEvents must be used within SavedEventsProvider");
+    throw new Error('useSavedEvents must be used within SavedEventsProvider');
   }
   return context;
 }
